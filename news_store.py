@@ -712,7 +712,9 @@ def list_news_queue(statuses=None, limit=20, require_translation=False):
     query = supabase.table("news_items").select(
         "id,source_name,title,summary,story,article_url,image_url,published_at,review_status,relevance_score,"
         "topic_tags,translated_title_am,translated_story_am,notes,raw_payload"
-    ).order("relevance_score", desc=True).order("published_at", desc=True).limit(limit)
+    ).order("relevance_score", desc=True).order("published_at", desc=True)
+    if limit is not None:  # None = no cap (the server's own row ceiling still applies)
+        query = query.limit(limit)
     if statuses:
         query = query.in_("review_status", statuses)
     if require_translation:

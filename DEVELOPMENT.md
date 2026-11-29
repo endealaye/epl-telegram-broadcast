@@ -254,6 +254,7 @@ Important operational consequence:
 Implemented in `youtube_digest.py`, called at the end of `process_automated_news` and by the manual `telegram-digest` workflow. These rules are settled; change them here and in `youtube_digest.py` together.
 
 - One merged video per fetch run, never one per category. It contains every published story not yet in a video (`video_batch_id` is null, last 48 hours).
+- No per-run publish cap (removed 2026-11-29; `NEWS_PUBLISH_BATCH_SIZE` no longer exists). Every translated row in the queue is published in one run, so one run yields one video.
 - Minimum 3 stories in total (`MIN_MERGED_STORIES`, not lowerable by env). No maximum. Fewer than 3 pending: no video, the stories wait for the next fetch.
 - Section order: Premier League, Champions League, Europa League, La Liga, Serie A, Bundesliga, other (Conference League, World Cup, anything else). Transfer gossip counts as Premier League; stories with no competition tag default to Premier League.
 - La Liga, Serie A and Bundesliga stories are tagged `competition:la_liga` / `competition:serie_a` / `competition:bundesliga` from their Guardian feed (`guardian_la_liga_rss`, `guardian_serie_a_rss`, `guardian_bundesliga_rss`) or from the headline. A Champions or Europa League tag wins over a domestic-league tag.

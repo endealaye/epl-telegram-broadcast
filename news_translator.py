@@ -42,8 +42,8 @@ def process_automated_news():
             print(f"Could not record fetch error: {record_exc}")
     from tts_service import enable_story_media_cache
     enable_story_media_cache()  # merged video reuses each story's narration
-    limit = max(1, int(os.getenv("NEWS_PUBLISH_BATCH_SIZE", os.getenv("NEWS_TRANSLATION_BATCH_SIZE", "12"))))
-    queue = get_review_queue(limit=limit, require_translation=True)
+    # No per-run cap: publish every translated row so one run yields one video.
+    queue = get_review_queue(limit=None, require_translation=True)
     processed = 0
     failed = 0
     published_ids = []
