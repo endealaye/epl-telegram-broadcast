@@ -207,6 +207,12 @@ EXCLUDED_NEWS_PATTERNS = [
     re.compile(r"\bcommunity patron\b", re.IGNORECASE),
     re.compile(r"\bmascot experience\b", re.IGNORECASE),
     re.compile(r"\btour de midlands\b", re.IGNORECASE),
+    # Betting content (tipster columns, odds previews). Deliberately narrow: a bare
+    # "bet" or "betting" would drop betting-ban news and the Sky Bet Championship.
+    re.compile(r"\bbest[\s-]bets\b", re.IGNORECASE),
+    re.compile(r"\bbetting[\s-](?:tips?|insights?|odds|preview|process)\b", re.IGNORECASE),
+    re.compile(r"\btipsters?\b", re.IGNORECASE),
+    re.compile(r"\bjones[\s-]knows\b", re.IGNORECASE),
     re.compile(r"/quiz/", re.IGNORECASE),
     re.compile(r"/sounds/play/", re.IGNORECASE),
     re.compile(r"/media-audio/", re.IGNORECASE),
