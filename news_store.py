@@ -299,9 +299,11 @@ def canonical_article_url(article_url):
             query.pop(key, None)
 
     if "skysports.com" in host:
-        match = re.search(r"/news/\d+/(\d+)/(.+)$", path)
+        # Sky edits headlines, which changes the URL slug. The article number is stable,
+        # so identify the article by it alone.
+        match = re.search(r"/news/\d+/(\d+)(?:/|$)", path)
         if match:
-            path = f"/football/news/article/{match.group(1)}/{match.group(2)}"
+            path = f"/football/news/article/{match.group(1)}"
 
     return urlunparse(
         parsed._replace(
