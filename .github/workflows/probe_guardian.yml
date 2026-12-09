@@ -1,0 +1,29 @@
+name: Probe Guardian feed
+on:
+  push:
+    branches: [probe-guardian-403]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -q -r requirements.txt
+      - run: |
+          python - <<'PY'
+          import news_collectors as c
+          for n in ["premier_league","champions_league","europa_league","bundesliga","la_liga","serie_a"]:
+              try:
+                  src, items = getattr(c, f"fetch_guardian_{n}_rss")()
+                  story = sum(len(i.get("story") or "") >= 200 for i in items)
+                  img = sum(bool(i.get("image_url")) for i in items)
+                  newest = items[0].get("published_at") if items else None
+                  print(f"RESULT {n} items={len(items)} with_story={story} with_image={img} newest={newest}")
+              except Exception as e:
+                  print(f"RESULT {n} FAILED {e}")
+          PY
