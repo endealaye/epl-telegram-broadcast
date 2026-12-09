@@ -138,6 +138,7 @@ INJURY_SENTENCE_PATTERN = re.compile(
 WOMENS_FOOTBALL_PATTERNS = [
     r"\bwomen('?s)?\b",
     r"\bwsl\b",
+    r"\bwcl\b",
     r"\bwomen super league\b",
     r"\bwomen's super league\b",
     r"\blionesses\b",

@@ -124,6 +124,7 @@ STRUCTURED_DATA_PATTERNS = [
 EXCLUDED_NEWS_PATTERNS = [
     re.compile(r"\bwomen(?:'s|s)?\b", re.IGNORECASE),
     re.compile(r"\bwsl\b", re.IGNORECASE),
+    re.compile(r"\bwcl\b", re.IGNORECASE),
     # Death notices (obituaries, tributes, funerals)
     re.compile(r"\b(?:dies|died|death|deaths)\b", re.IGNORECASE),
     re.compile(r"\bpass(?:es|ed)\s+away\b", re.IGNORECASE),

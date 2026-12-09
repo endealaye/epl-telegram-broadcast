@@ -1,4 +1,5 @@
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from datetime import datetime, timedelta, timezone
 import json
 import os
 import re
@@ -795,6 +796,20 @@ def _upload_news_short_to_youtube(audio_path, image_path, title, story, source_n
         short_path.unlink(missing_ok=True)
 
 
+MAX_PUBLISH_AGE_HOURS = float(os.getenv("NEWS_MAX_PUBLISH_AGE_HOURS", "48"))
+TOO_OLD_NOTE = "archive: too old to publish"
+
+
+def _is_too_old_to_publish(item):
+    stamp = item.get("published_at") or item.get("fetched_at")
+    if not stamp:
+        return False
+    published = datetime.fromisoformat(str(stamp).replace("Z", "+00:00"))
+    if published.tzinfo is None:
+        published = published.replace(tzinfo=timezone.utc)
+    return datetime.now(timezone.utc) - published > timedelta(hours=MAX_PUBLISH_AGE_HOURS)
+
+
 def mark_review_item(
     item_id,
     status,
@@ -821,6 +836,15 @@ def mark_review_item(
     if item.get("review_status") == "published":
         raise ValueError("News item is already published.")
     validate_status_transition(item.get("review_status"), status)
+
+    # Stale stories are kept for analysis but never posted.
+    if _is_too_old_to_publish(item):
+        print(f"Not publishing item {item_id}: older than {MAX_PUBLISH_AGE_HOURS:g} hours.")
+        return mark_news_item(
+            item_id=item_id,
+            status="rejected",
+            notes=" | ".join(part for part in (item.get("notes"), TOO_OLD_NOTE) if part),
+        )
     
     final_title = translated_title_am if translated_title_am is not None else item.get("translated_title_am")
     final_story = translated_story_am if translated_story_am is not None else item.get("translated_story_am")
@@ -951,13 +975,14 @@ def sync_and_publish_news():
     failed_count = 0
     for item in queue:
         try:
-            mark_review_item(
+            result = mark_review_item(
                 item_id=item["id"],
                 status="published",
                 translated_title_am=item["translated_title_am"],
                 translated_story_am=item["translated_story_am"],
             )
-            processed_count += 1
+            if (result or {}).get("review_status") != "rejected":
+                processed_count += 1
         except Exception as e:
             failed_count += 1
             print(f"Failed to publish item {item.get('id')}: {e}")
