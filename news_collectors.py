@@ -256,6 +256,7 @@ BBC_FOOTBALL_SOURCE = {
 
 
 
+BOT_USER_AGENT = "epl-telegram-broadcast/1.0 (+https://github.com/endealaye/epl-telegram-broadcast)"
 RSS_CONNECT_TIMEOUT = float(os.getenv("NEWS_RSS_CONNECT_TIMEOUT", "5"))
 RSS_READ_TIMEOUT = float(os.getenv("NEWS_RSS_READ_TIMEOUT", "10"))
 RSS_TIMEOUT = (RSS_CONNECT_TIMEOUT, RSS_READ_TIMEOUT)
@@ -980,6 +981,9 @@ def _fetch_rss_source(source_config, enrich=True, max_items=None):
                 )
             }
         )
+        # The Guardian returns 403 to a bot posing as a browser; identify ourselves.
+        if "theguardian.com" in source_config["source_url"]:
+            session.headers["User-Agent"] = BOT_USER_AGENT
 
         response = session.get(source_config["source_url"], timeout=RSS_TIMEOUT)
         response.raise_for_status()
