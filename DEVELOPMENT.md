@@ -235,9 +235,10 @@ News source aggregation:
 
 - Core sources: BBC Sport Football RSS + The Guardian Premier League RSS + Sky Sports Premier League RSS
 - Opta Analyst (`opta_analyst_rss`): post-match stats articles only, one per game, Premier League and Champions League only for now. At translation:
-  - Write an original 2-3 sentence Amharic summary with a few numbers. Do not translate their sentences.
-  - Keep it even when another source covers the same match (not a repeat).
-  - It arrives without an image; do not use Opta's graphics. Set a real match photo, or it stays in the queue.
+  - Write an original Amharic analysis, 8-12 sentences (at most 1500 characters). Do not translate or follow their article; add match facts from other sources' reports.
+  - Never rejected or counted as a same-event repeat.
+  - It arrives without an image; do not use Opta's graphics. Use the photo from another source's report of the same match.
+  - It posts first and leads its league section in the merged video.
 - Club sources: available official Premier League club RSS feeds (where exposed)
 - `news-fetch` now pulls from all configured sources in one run
 - Source-level failures are isolated; one failing feed does not stop the whole fetch job

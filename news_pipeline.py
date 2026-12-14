@@ -472,17 +472,10 @@ def format_news_broadcast(item):
     source_line = f"Source: {source_name}" if source_name else ""
     hashtag_block = _build_news_hashtag_block(item)
 
-    # Opta asks for a direct link back. Shorten the story, never the credit or link.
-    if item.get("source_key") == "opta_analyst_rss" and item.get("article_url"):
+    # Opta asks for a direct link back.
+    is_opta = item.get("source_key") == "opta_analyst_rss"
+    if is_opta and item.get("article_url"):
         source_line = f"{source_line}\n{escape_telegram_markdown(item['article_url'])}"
-        fixed = len(title) + len(source_line) + len(hashtag_block) + 40
-        room = (TELEGRAM_NEWS_CAPTION_TARGET if image_url else TELEGRAM_TEXT_LIMIT) - fixed
-        # Trimming happens from the end, so cap the story by characters and by
-        # lines (space_sentences adds blank lines) to keep the footer.
-        story = truncate_caption_body(story, max(room - 40, 0))
-        max_story_lines = TELEGRAM_NEWS_MAX_LINES - 10
-        while story and len(space_sentences(story).splitlines()) > max_story_lines:
-            story = truncate_caption_body(story, int(len(story) * 0.85))
 
     lines = []
     if title:
@@ -509,8 +502,11 @@ def format_news_broadcast(item):
     if len(caption) > hard_limit:
         # Simple truncation for brevity in this implementation
         caption = caption[:hard_limit-3] + "..."
-        
-    caption = compact_news_caption(caption, has_image=bool(image_url))
+
+    if is_opta:  # the analysis goes out as a text message, not a 750-character caption
+        caption = "\n".join(lines)[:TELEGRAM_TEXT_LIMIT]
+    else:
+        caption = compact_news_caption(caption, has_image=bool(image_url))
     limit_status = telegram_limit_status(
         caption,
         has_image=bool(image_url),
@@ -781,7 +777,7 @@ def _mark_published_with_retry(**kwargs):
     raise RuntimeError(message)
 
 
-def _upload_news_short_to_youtube(audio_path, image_path, title, story, source_name, item_id):
+def _upload_news_short_to_youtube(audio_path, image_path, title, story, source_name, item_id, source_url=None):
     """Best-effort vertical Short upload. Never raises: Telegram delivery comes first."""
     if not youtube_enabled():
         return
@@ -795,6 +791,8 @@ def _upload_news_short_to_youtube(audio_path, image_path, title, story, source_n
         description_parts = [story or ""]
         if source_name:
             description_parts.append(f"Source: {source_name}")
+        if source_url:
+            description_parts.append(source_url)
         description_parts.append("Narration is AI-generated (synthetic voice). Text is machine-translated.")
         description_parts.append("#Shorts #EPL #PremierLeague")
         result = upload_news_video(short_path, title, "\n\n".join(description_parts))
@@ -876,12 +874,25 @@ def mark_review_item(
         "translated_story_am": final_story,
     })
     sent_message = None
-    payload["caption"] = compact_news_caption(payload["caption"], has_image=bool(payload["image_url"]))
+    is_opta = item.get("source_key") == "opta_analyst_rss"
+    if not is_opta:
+        payload["caption"] = compact_news_caption(payload["caption"], has_image=bool(payload["image_url"]))
     
     local_image_path = None
     watermarked_image_path = None
     
-    if payload["image_url"]:
+    if payload["image_url"] and is_opta:
+        # Too long for a photo caption: photo with the headline, then the full analysis.
+        try:
+            watermarked_image_path = create_watermarked_image(
+                payload["image_url"], category=story_league_category(item)
+            )
+            local_image_path = watermarked_image_path
+            send_telegram_photo_file(watermarked_image_path, f"*{escape_telegram_markdown(final_title)}*")
+        except Exception as exc:
+            print(f"Photo for Opta item {item_id} failed: {exc!r}")
+        sent_message = send_telegram_message(payload["caption"], return_message=True)
+    elif payload["image_url"]:
         try:
             watermarked_image_path = create_watermarked_image(
                 payload["image_url"], category=story_league_category(item)
@@ -938,6 +949,7 @@ def mark_review_item(
                     _upload_news_short_to_youtube(
                         audio_path, image_for_video, final_title, final_story,
                         item.get("source_name"), item_id,
+                        item.get("article_url") if is_opta else None,
                     )
             except Exception as video_exc:
                 # Audio-only is the last resort, not the normal path.

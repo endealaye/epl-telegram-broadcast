@@ -44,6 +44,8 @@ def process_automated_news():
     enable_story_media_cache()  # merged video reuses each story's narration
     # No per-run cap: publish every translated row so one run yields one video.
     queue = get_review_queue(limit=None, require_translation=True)
+    # Opta analysis posts first (stable sort keeps the queue order otherwise).
+    queue = sorted(queue, key=lambda i: "theanalyst.com/" not in (i.get("article_url") or ""))
     processed = 0
     failed = 0
     published_ids = []

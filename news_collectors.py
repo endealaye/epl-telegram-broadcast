@@ -355,7 +355,7 @@ OPTA_MATCH_SLUG = re.compile(
     r"/articles/(?P<match>[a-z0-9-]+-vs-[a-z0-9-]+?)-stats-(?:uefa-)?"
     r"(?P<competition>premier-league|champions-league)(?=-|/|$)"
 )
-OPTA_STAT_PATTERN = re.compile(r"\bxG\b|expected goals|\bshots\b|\battempts\b", re.IGNORECASE)
+OPTA_MAX_SOURCE_CHARS = 6000
 
 PREMIER_LEAGUE_CLUB_RSS_SOURCES = [
     {"source_key": "club_arsenal_rss", "source_name": "Arsenal", "source_url": "https://www.arsenal.com/rss.xml"},
@@ -1097,22 +1097,19 @@ def opta_match_info(article_url):
     return (found.group("match"), competition), f"competition:{competition}"
 
 
-def extract_opta_short_story(body):
-    """Opening paragraph plus up to two paragraphs carrying the match numbers.
-    Deliberately short: the post is a summary that links back, not the article."""
+def extract_opta_story(body):
+    """Article paragraphs, as source material for an original analysis.
+    This text is never posted: the translator writes its own from it."""
     if not body:
         return None
     soup = BeautifulSoup(body, "html.parser")
     container = soup.find("article") or soup
     paragraphs = []
-    for node in container.find_all("p"):
+    for node in container.find_all(["p", "li"]):
         text = normalize_space(node.get_text(" "))
         if len(text) > 60 and not is_navigation_or_script_noise(text) and text not in paragraphs:
             paragraphs.append(text)
-    if not paragraphs:
-        return None
-    numbers = [text for text in paragraphs[1:] if OPTA_STAT_PATTERN.search(text)]
-    return "\n\n".join(paragraphs[:1] + numbers[:2])
+    return "\n\n".join(paragraphs)[:OPTA_MAX_SOURCE_CHARS] or None
 
 
 def fetch_opta_analyst_rss():
@@ -1131,7 +1128,7 @@ def fetch_opta_analyst_rss():
                 continue
             seen_matches.add(info[0])
             body, _ = fetch_article_html(item["article_url"], session)
-            item["story"] = extract_opta_short_story(body) or item.get("summary")
+            item["story"] = extract_opta_story(body) or item.get("summary")
             item["summary"] = (item.get("summary") or "")[:300]
             item["image_url"] = None
             item["topic_tags"] = [info[1]]

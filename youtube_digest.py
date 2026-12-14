@@ -172,6 +172,8 @@ def group_by_section(items):
     buckets = {}
     for item in items:
         buckets.setdefault(story_section(item), []).append(item)
+    for group in buckets.values():  # the Opta analysis leads its section
+        group.sort(key=lambda i: i.get("source_key") != "opta_analyst_rss")
     return [(section, buckets[section]) for section in SECTION_ORDER if buckets.get(section)]
 
 
