@@ -34,6 +34,7 @@ from news_collectors import (
     fetch_guardian_premier_league_rss,
     fetch_guardian_serie_a_rss,
     fetch_sky_sports_football_rss,
+    fetch_opta_analyst_rss,
     fetch_sky_sports_premier_league_rss,
     excluded_news_match,
     is_excluded_news_item,
@@ -470,7 +471,19 @@ def format_news_broadcast(item):
     source_name = escape_telegram_markdown(item.get("source_name") or "")
     source_line = f"Source: {source_name}" if source_name else ""
     hashtag_block = _build_news_hashtag_block(item)
-    
+
+    # Opta asks for a direct link back. Shorten the story, never the credit or link.
+    if item.get("source_key") == "opta_analyst_rss" and item.get("article_url"):
+        source_line = f"{source_line}\n{escape_telegram_markdown(item['article_url'])}"
+        fixed = len(title) + len(source_line) + len(hashtag_block) + 40
+        room = (TELEGRAM_NEWS_CAPTION_TARGET if image_url else TELEGRAM_TEXT_LIMIT) - fixed
+        # Trimming happens from the end, so cap the story by characters and by
+        # lines (space_sentences adds blank lines) to keep the footer.
+        story = truncate_caption_body(story, max(room - 40, 0))
+        max_story_lines = TELEGRAM_NEWS_MAX_LINES - 10
+        while story and len(space_sentences(story).splitlines()) > max_story_lines:
+            story = truncate_caption_body(story, int(len(story) * 0.85))
+
     lines = []
     if title:
         lines.append(title)
@@ -546,6 +559,7 @@ def fetch_news_items():
         ("guardian_serie_a", fetch_guardian_serie_a_rss),
         ("sky_sports", fetch_sky_sports_premier_league_rss),
         ("sky_sports_football", fetch_sky_sports_football_rss),
+        ("opta_analyst", fetch_opta_analyst_rss),
     ]
 
     jobs = []

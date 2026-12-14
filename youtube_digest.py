@@ -361,6 +361,9 @@ def _render_and_upload(items, title, dry_run=False, destination="youtube", chat_
             build_chapters(chapters_input)
             + [""]
             + ([f"Sources: {', '.join(sources)}"] if sources else [])
+            # Opta asks for a direct link to each article used.
+            + [i["article_url"] for i in items
+               if i.get("source_key") == "opta_analyst_rss" and i.get("article_url")]
             + ["Narration is AI-generated (synthetic voice). Text is machine-translated.",
                "#EPL #PremierLeague"]
         )

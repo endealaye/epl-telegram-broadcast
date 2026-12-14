@@ -234,6 +234,10 @@ The default initial filter is Premier League-oriented and excludes low-priority 
 News source aggregation:
 
 - Core sources: BBC Sport Football RSS + The Guardian Premier League RSS + Sky Sports Premier League RSS
+- Opta Analyst (`opta_analyst_rss`): post-match stats articles only, one per game, for the covered leagues. At translation:
+  - Write an original 2-3 sentence Amharic summary with a few numbers. Do not translate their sentences.
+  - Keep it even when another source covers the same match (not a repeat).
+  - It arrives without an image; do not use Opta's graphics. Set a real match photo, or it stays in the queue.
 - Club sources: available official Premier League club RSS feeds (where exposed)
 - `news-fetch` now pulls from all configured sources in one run
 - Source-level failures are isolated; one failing feed does not stop the whole fetch job

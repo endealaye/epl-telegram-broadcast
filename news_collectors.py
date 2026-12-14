@@ -344,6 +344,18 @@ SKY_SPORTS_FOOTBALL_SOURCE = {
     "source_url": "https://www.skysports.com/rss/11095",
 }
 
+OPTA_ANALYST_SOURCE = {
+    "source_key": "opta_analyst_rss",
+    "source_name": "Opta data via Opta Analyst",
+    "source_url": "https://theanalyst.com/feed",
+}
+# Post-match pieces only, one per game: /articles/<home>-vs-<away>-stats-<competition>-<date>
+OPTA_MATCH_SLUG = re.compile(
+    r"/articles/(?P<match>[a-z0-9-]+-vs-[a-z0-9-]+?)-stats-(?:uefa-)?"
+    r"(?P<competition>premier-league|champions-league|europa-league|la-liga|serie-a|bundesliga)(?=-|/|$)"
+)
+OPTA_STAT_PATTERN = re.compile(r"\bxG\b|expected goals|\bshots\b|\battempts\b", re.IGNORECASE)
+
 PREMIER_LEAGUE_CLUB_RSS_SOURCES = [
     {"source_key": "club_arsenal_rss", "source_name": "Arsenal", "source_url": "https://www.arsenal.com/rss.xml"},
     {"source_key": "club_bournemouth_rss", "source_name": "Bournemouth", "source_url": "https://www.afcb.co.uk/rss.xml"},
@@ -1073,6 +1085,57 @@ def fetch_sky_sports_football_rss():
 
 def fetch_rss_source(source_config, enrich=False, max_items=None):
     return _fetch_rss_source(source_config, enrich=enrich, max_items=max_items)
+
+
+def opta_match_info(article_url):
+    """(match key, competition tag) for a post-match stats article, else None."""
+    found = OPTA_MATCH_SLUG.search((article_url or "").lower())
+    if not found or re.search(r"preview|prediction", found.string):
+        return None
+    competition = found.group("competition").replace("-", "_")
+    return (found.group("match"), competition), f"competition:{competition}"
+
+
+def extract_opta_short_story(body):
+    """Opening paragraph plus up to two paragraphs carrying the match numbers.
+    Deliberately short: the post is a summary that links back, not the article."""
+    if not body:
+        return None
+    soup = BeautifulSoup(body, "html.parser")
+    container = soup.find("article") or soup
+    paragraphs = []
+    for node in container.find_all("p"):
+        text = normalize_space(node.get_text(" "))
+        if len(text) > 60 and not is_navigation_or_script_noise(text) and text not in paragraphs:
+            paragraphs.append(text)
+    if not paragraphs:
+        return None
+    numbers = [text for text in paragraphs[1:] if OPTA_STAT_PATTERN.search(text)]
+    return "\n\n".join(paragraphs[:1] + numbers[:2])
+
+
+def fetch_opta_analyst_rss():
+    """One post-match story per game. No image: the article's og:image is Opta's own graphic."""
+    with requests.Session() as session:
+        session.headers["User-Agent"] = BOT_USER_AGENT
+        response = session.get(OPTA_ANALYST_SOURCE["source_url"], timeout=RSS_TIMEOUT)
+        response.raise_for_status()
+        # The feed mixes every sport, so no item cap before the slug filter.
+        entries = _build_rss_items(ET.fromstring(response.content))
+
+        items, seen_matches = [], set()
+        for item in entries:
+            info = opta_match_info(item.get("article_url"))
+            if not info or info[0] in seen_matches:
+                continue
+            seen_matches.add(info[0])
+            body, _ = fetch_article_html(item["article_url"], session)
+            item["story"] = extract_opta_short_story(body) or item.get("summary")
+            item["summary"] = (item.get("summary") or "")[:300]
+            item["image_url"] = None
+            item["topic_tags"] = [info[1]]
+            items.append(item)
+        return OPTA_ANALYST_SOURCE, items
 
 
 def fetch_premier_league_club_rss_feeds():

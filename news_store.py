@@ -534,7 +534,8 @@ def should_include_item(title, summary, article_url, story=None, source_key=None
 
     # A Bundesliga/La Liga/Serie A feed is already on topic, and its stories name
     # clubs (Bayern, Napoli, Girona) that INCLUDE_TERMS does not list.
-    if is_domestic_league_feed(source_key):
+    # Opta items are already limited to covered competitions by their URL.
+    if is_domestic_league_feed(source_key) or source_key == "opta_analyst_rss":
         return True
 
     return any(term in haystack for term in INCLUDE_TERMS)
@@ -585,6 +586,11 @@ def normalize_news_item(source_key, source_name, source_url, item, followups=Non
     title = sanitize_copy_text(item.get("title") or "")
     match_metadata = extract_match_metadata(title, summary, story, image_url=item.get("image_url"))
     derived_tags = derive_topic_tags(title, summary, story, image_url=item.get("image_url"), source_key=source_key)
+    if source_key == "opta_analyst_rss":
+        # The competition comes from the article URL; the text may name other competitions.
+        derived_tags = sorted(
+            {t for t in derived_tags if not t.startswith("competition:")} | set(item.get("topic_tags") or [])
+        )
     follow_up_matches = match_follow_up_requests(title, summary, story, followups=followups)
     if follow_up_matches:
         derived_tags = sorted(set(derived_tags + ["followup:matched"]))
