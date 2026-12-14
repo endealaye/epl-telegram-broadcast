@@ -472,10 +472,8 @@ def format_news_broadcast(item):
     source_line = f"Source: {source_name}" if source_name else ""
     hashtag_block = _build_news_hashtag_block(item)
 
-    # Opta asks for a direct link back.
+    # The post credits the source without a link: the audience doesn't read English.
     is_opta = item.get("source_key") == "opta_analyst_rss"
-    if is_opta and item.get("article_url"):
-        source_line = f"{source_line}\n{escape_telegram_markdown(item['article_url'])}"
 
     lines = []
     if title:
