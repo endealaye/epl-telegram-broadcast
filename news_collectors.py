@@ -350,9 +350,10 @@ OPTA_ANALYST_SOURCE = {
     "source_url": "https://theanalyst.com/feed",
 }
 # Post-match pieces only, one per game: /articles/<home>-vs-<away>-stats-<competition>-<date>
+# Add a league by adding its slug to the competition group below.
 OPTA_MATCH_SLUG = re.compile(
     r"/articles/(?P<match>[a-z0-9-]+-vs-[a-z0-9-]+?)-stats-(?:uefa-)?"
-    r"(?P<competition>premier-league|champions-league|europa-league|la-liga|serie-a|bundesliga)(?=-|/|$)"
+    r"(?P<competition>premier-league|champions-league)(?=-|/|$)"
 )
 OPTA_STAT_PATTERN = re.compile(r"\bxG\b|expected goals|\bshots\b|\battempts\b", re.IGNORECASE)
 
