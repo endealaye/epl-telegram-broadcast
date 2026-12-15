@@ -769,7 +769,8 @@ def _mark_published_with_retry(**kwargs):
 
 def _upload_news_short_to_youtube(audio_path, image_path, title, story, source_name, item_id):
     """Best-effort vertical Short upload. Never raises: Telegram delivery comes first."""
-    if not youtube_enabled():
+    # Off by default: the channel gets the merged video only.
+    if (os.getenv("YOUTUBE_SHORTS") or "").strip().lower() != "true" or not youtube_enabled():
         return
     short_path = Path(audio_path).with_name(f"{Path(audio_path).stem}_short.mp4")
     try:

@@ -264,6 +264,7 @@ Implemented in `youtube_digest.py`, called at the end of `process_automated_news
 - Stories inside a section are ordered by story type (set 2026-11-28 from a YouTube analytics suggestion): injury updates, transfer and contract news, tactical or match analysis, manager quotes and press-conference drama, player comparisons and debates, financial and rules controversies. Stories of the same type keep broadcast order (`reviewed_at` ascending). The type is tagged by reading the full story text, never the title or summary alone. YouTube chapters list each section heading.
 - Implementation gap: `group_by_section` in `youtube_digest.py` still keeps plain broadcast order inside a section, because no story-type tag exists in code or in `news_items`. The type order is applied today only when a video is planned by hand with the `epl-news-am` skill. Until a tag exists, the automated path does not follow it.
 - After the video is sent, its stories are stamped with `video_batch_id`. A failed send leaves them unstamped and the next run retries.
+- The same merged file is uploaded to YouTube when the three `YOUTUBE_*` secrets are set (`YOUTUBE_PRIVACY` variable, default `private`). A failed upload alerts the admin and is not retried. The stories are stamped if either Telegram or YouTube got the video. Per-story Shorts are off unless the `YOUTUBE_SHORTS` variable is `true`.
 - Telegram rejects uploads over 49 MB; a merge over that fails and alerts the admin.
 
 ## Broadcast Modes
