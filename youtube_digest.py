@@ -220,6 +220,47 @@ def build_chapters(titles_and_durations):
     return lines
 
 
+# YouTube limits descriptions to 5000 bytes, and Amharic is 3 bytes a character.
+YOUTUBE_DESCRIPTION_MAX_BYTES = 4900
+
+
+def build_description(chapter_lines, items):
+    """Chapters, then sources and the AI disclosure. Trailing chapters are dropped
+    if needed so the whole text fits YouTube's byte limit."""
+    sources = sorted({i.get("source_name") for i in items if i.get("source_name")})
+    footer = (
+        [""]
+        + ([f"Sources: {', '.join(sources)}"] if sources else [])
+        + ["Narration is AI-generated (synthetic voice). Text is machine-translated.",
+           "#EPL #PremierLeague"]
+    )
+    lines = list(chapter_lines)
+    while lines and len("\n".join(lines + footer).encode("utf-8")) > YOUTUBE_DESCRIPTION_MAX_BYTES:
+        lines.pop()
+    return "\n".join(lines + footer)
+
+
+def _upload_merged_to_youtube(merged_path, title, description, story_count, total_seconds):
+    """Upload the merged video and tell the admin how it went. Never raises."""
+    from news_pipeline import send_admin_alert
+
+    try:
+        result = upload_news_video(merged_path, title, description)
+        message = (
+            f"YouTube merged video ({result['privacy']}, {story_count} stories, "
+            f"{_timestamp(total_seconds)}): {result['url']}"
+        )
+    except Exception as exc:
+        result = None
+        message = f"YouTube upload of the merged video failed, upload it by hand: {exc!r}"[:1000]
+    print(message)
+    try:
+        send_admin_alert(message)
+    except Exception as alert_exc:
+        print(f"Could not send merged-video admin alert: {alert_exc!r}")
+    return result
+
+
 def select_items(items, max_items=DIGEST_MAX_ITEMS):
     """Every usable story (image + Amharic text) in the order it was broadcast.
     Only if there are more than max_items (a runtime/length cap) are the oldest
@@ -281,12 +322,14 @@ def _render_section_intro(section, count, index, work_dir, first_item):
                 Path(temp).unlink(missing_ok=True)
 
 
-def _render_and_upload(items, title, dry_run=False, destination="youtube", chat_id=None, sectioned=False):
+def _render_and_upload(items, title, dry_run=False, destination="youtube", chat_id=None, sectioned=False,
+                       also_youtube=False):
     """Render each story, join them, then upload to YouTube or send to Telegram.
     With sectioned=True the stories are sorted Premier League, Champions League,
     Europa League, other, and each non-empty section starts with a spoken
-    intro giving its story count. Returns a result dict."""
-    from news_pipeline import create_watermarked_image, send_admin_alert  # heavy import, kept lazy
+    intro giving its story count. With also_youtube=True a Telegram video is
+    uploaded to YouTube as well (when configured). Returns a result dict."""
+    from news_pipeline import create_watermarked_image  # heavy import, kept lazy
 
     work_dir = Path(tempfile.mkdtemp(prefix="yt_digest_"))
     clips, chapters_input, used_ids = [], [], []
@@ -336,7 +379,10 @@ def _render_and_upload(items, title, dry_run=False, destination="youtube", chat_
                 intro = _render_section_intro(section, len(section_clips), clip_index, work_dir, group[0])
                 if intro:
                     clips.append(intro[0])
-                    chapters_input.append((SECTION_LABELS_AM[section], intro[1]))
+                    first_title, first_seconds = section_chapters[0]
+                    section_chapters[0] = (
+                        f"{SECTION_LABELS_AM[section]}: {first_title}", first_seconds + intro[1]
+                    )
             clips.extend(section_clips)
             chapters_input.extend(section_chapters)
             used_ids.extend(section_ids)
@@ -348,22 +394,23 @@ def _render_and_upload(items, title, dry_run=False, destination="youtube", chat_
         concat_videos(clips, merged_path)
         total_seconds = media_duration(merged_path)
 
-        if destination == "telegram":
-            result = _send_merged_to_telegram(
-                merged_path, title, build_chapters(chapters_input),
-                len(used_ids), total_seconds, chat_id,
-            )
-            result["item_ids"] = used_ids
-            return result
+        chapter_lines = build_chapters(chapters_input)
+        description = build_description(chapter_lines, [i for i in items if i["id"] in used_ids])
 
-        sources = sorted({i.get("source_name") for i in items if i.get("source_name")})
-        description = "\n".join(
-            build_chapters(chapters_input)
-            + [""]
-            + ([f"Sources: {', '.join(sources)}"] if sources else [])
-            + ["Narration is AI-generated (synthetic voice). Text is machine-translated.",
-               "#EPL #PremierLeague"]
-        )
+        if destination == "telegram":
+            try:
+                result = _send_merged_to_telegram(
+                    merged_path, title, chapter_lines, len(used_ids), total_seconds, chat_id,
+                )
+            except Exception as exc:  # must not stop the YouTube upload
+                result = {"success": False, "items": len(used_ids), "message": f"Telegram send failed: {exc!r}"}
+            result["item_ids"] = used_ids
+            if also_youtube and youtube_enabled():
+                uploaded = _upload_merged_to_youtube(
+                    merged_path, title, description, len(used_ids), total_seconds
+                )
+                result["youtube_url"] = uploaded["url"] if uploaded else None
+            return result
 
         if dry_run:
             kept = work_dir.parent / "yt_digest_dry_run.mp4"
@@ -374,14 +421,9 @@ def _render_and_upload(items, title, dry_run=False, destination="youtube", chat_
                 "title": title, "description": description,
             }
 
-        result = upload_news_video(merged_path, title, description)
-        try:
-            send_admin_alert(
-                f"YouTube merged video ({result['privacy']}, {len(used_ids)} stories, "
-                f"{_timestamp(total_seconds)}): {result['url']}"
-            )
-        except Exception as alert_exc:
-            print(f"Could not send merged-video admin alert: {alert_exc!r}")
+        result = _upload_merged_to_youtube(merged_path, title, description, len(used_ids), total_seconds)
+        if not result:
+            return {"success": False, "items": len(used_ids), "message": "YouTube upload failed."}
         return {
             "success": True, "items": len(used_ids), "seconds": round(total_seconds),
             "url": result["url"], "privacy": result["privacy"], "item_ids": used_ids,
@@ -479,10 +521,14 @@ def build_and_send_pending_batches_telegram(chat_id=None, min_items=MIN_MERGED_S
     batch_id = local.strftime("%Y%m%d-%H%M")
     sections = {section: len(group) for section, group in group_by_section(items)}
     result = _render_and_upload(
-        items, f"{DIGEST_TITLE} | {stamp}", destination="telegram", chat_id=target, sectioned=True
+        items, f"{DIGEST_TITLE} | {stamp}", destination="telegram", chat_id=target, sectioned=True,
+        also_youtube=True,
     )
     videos = []
-    if result.get("success") and result.get("item_ids"):
+    # Stamp once the video is out anywhere, so a YouTube upload is never repeated
+    # just because the Telegram send failed (e.g. over 49 MB).
+    delivered = result.get("success") or result.get("youtube_url")
+    if delivered and result.get("item_ids"):
         if not set_video_batch_id(result["item_ids"], batch_id):
             # The video is already out; without the stamp these stories would be
             # merged again, so tell the admin rather than hide it.
@@ -490,10 +536,13 @@ def build_and_send_pending_batches_telegram(chat_id=None, min_items=MIN_MERGED_S
                 send_admin_alert(f"Merged video {batch_id} was sent but video_batch_id could not be saved.")
             except Exception as alert_exc:
                 print(f"Could not send batch-stamp alert: {alert_exc!r}")
-        videos.append({"batch_id": batch_id, "items": len(result["item_ids"]), "sections": sections})
-    else:
+        videos.append({
+            "batch_id": batch_id, "items": len(result["item_ids"]), "sections": sections,
+            "youtube_url": result.get("youtube_url"),
+        })
+    if not result.get("success"):
         try:
-            send_admin_alert(f"Merged video was not sent: {result.get('message', result)}")
+            send_admin_alert(f"Merged video was not sent to Telegram: {result.get('message', result)}")
         except Exception as alert_exc:
             print(f"Could not send merged-video failure alert: {alert_exc!r}")
     return {"success": True, "videos": videos, "waiting": {}}

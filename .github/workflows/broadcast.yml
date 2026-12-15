@@ -149,6 +149,7 @@ jobs:
           YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
           YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
           YOUTUBE_PRIVACY: ${{ vars.YOUTUBE_PRIVACY }}
+          YOUTUBE_SHORTS: ${{ vars.YOUTUBE_SHORTS }}
         run: python3 telegram_broadcast.py automated-news
 
       - name: Notify Admin Workflow Failed
