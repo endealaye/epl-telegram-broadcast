@@ -197,7 +197,7 @@ EXCLUDE_PATTERNS = [
     r"\bpostponed\b",
     r"\bfixture update\b",
     r"\bbasketball\b",
-    r"\bboxing\b",
+    r"\bboxing\b(?![\s\-\u2010\u2011]+day\b)",  # the sport only, not Boxing Day
     r"\bboxing greats?\b",
     r"\bticket office update\b",
     r"\bkeeping the faith\b",

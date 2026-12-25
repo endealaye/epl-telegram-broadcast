@@ -193,7 +193,8 @@ EXCLUDED_NEWS_PATTERNS = [
     re.compile(r"\bpostponed\b", re.IGNORECASE),
     re.compile(r"\bfixture update\b", re.IGNORECASE),
     re.compile(r"\bbasketball\b", re.IGNORECASE),
-    re.compile(r"\bboxing\b", re.IGNORECASE),
+    # The sport only: "Boxing Day" fixtures are football news.
+    re.compile(r"\bboxing\b(?![\s\-\u2010\u2011]+day\b)", re.IGNORECASE),
     re.compile(r"\bboxing greats?\b", re.IGNORECASE),
     re.compile(r"\bticket office update\b", re.IGNORECASE),
     re.compile(r"\bkeeping the faith\b", re.IGNORECASE),
